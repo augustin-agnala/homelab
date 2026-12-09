@@ -1,0 +1,75 @@
+# Règles d'alerte. Les seuils viennent des incidents réels (docs/incidents.md).
+groups:
+  - name: hote
+    rules:
+      - alert: DisquePresquePlein
+        expr: |
+          1 - node_filesystem_avail_bytes{mountpoint="/", fstype!~"tmpfs|overlay"}
+            / node_filesystem_size_bytes{mountpoint="/", fstype!~"tmpfs|overlay"} > 0.85
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Disque système à {{ $value | humanizePercentage }}"
+          description: "Au-delà de 90 %, les builds CI et les bases commencent à échouer. Voir docs/incidents.md (journal GitLab, cache rclone)."
+
+      - alert: SSDSature
+        # Attente moyenne par écriture : au-delà de 40 ms en continu, la machine a déjà gelé.
+        expr: |
+          max by (device) (
+            rate(node_disk_write_time_seconds_total{device=~"nvme.+"}[2m])
+            / clamp_min(rate(node_disk_writes_completed_total{device=~"nvme.+"}[2m]), 1)
+          ) > 0.04
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "SSD saturé : {{ $value | humanizeDuration }} d'attente par écriture"
+          description: "Arrêter la CI et les tâches lourdes avant le gel."
+
+      - alert: MemoireBasse
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Mémoire disponible sous 10 %"
+          description: "Les gels de novembre 2026 ont commencé par un swap plein. Suspendre les tâches lourdes."
+
+      - alert: SwapPlein
+        expr: (1 - node_memory_SwapFree_bytes / node_memory_SwapTotal_bytes) > 0.90
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Swap utilisé à plus de 90 %"
+
+  - name: services
+    rules:
+      - alert: SondeHorsService
+        expr: probe_success == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.instance }} ne répond plus"
+
+      - alert: CertificatBientotExpire
+        expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 14
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "Certificat de {{ $labels.instance }} expire dans moins de 14 jours"
+
+  - name: sauvegardes
+    rules:
+      # Métriques écrites par backup/lib-common.sh dans le dossier textfile de node-exporter.
+      - alert: SauvegardeAncienne
+        expr: time() - homelab_backup_last_success_timestamp_seconds > 26 * 3600
+        for: 15m
+        labels: { severity: critical }
+        annotations:
+          summary: "Pas de sauvegarde {{ $labels.job_name }} réussie depuis plus de 26 h"
+          description: "Une copie hors site est restée bloquée 9 jours sans que personne ne le voie (docs/incidents.md)."
+
+      - alert: SauvegardeJamaisVue
+        expr: absent(homelab_backup_last_success_timestamp_seconds)
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "Aucune métrique de sauvegarde : le script n'a jamais tourné ou le dossier textfile n'est pas monté"

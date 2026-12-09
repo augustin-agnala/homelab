@@ -1,0 +1,14 @@
+[Unit]
+Description=Test de restauration hebdomadaire (restic check + restauration d'essai)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=@INSTALL_DIR@/restore-test.sh
+CacheDirectory=restic
+Environment=RESTIC_CACHE_DIR=/var/cache/restic
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=2G
+TimeoutStartSec=4h

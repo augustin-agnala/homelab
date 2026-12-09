@@ -1,0 +1,18 @@
+[Unit]
+Description=Sauvegarde quotidienne de l'hôte (restic)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=@INSTALL_DIR@/backup-host.sh
+# Cache restic persistant (sans HOME sous systemd, restic n'en trouvait aucun).
+CacheDirectory=restic
+Environment=RESTIC_CACHE_DIR=/var/cache/restic
+# La sauvegarde passe après tout le reste : priorité CPU et disque minimales.
+Nice=15
+IOSchedulingClass=idle
+CPUWeight=20
+IOWeight=10
+MemoryMax=2G
+TimeoutStartSec=4h

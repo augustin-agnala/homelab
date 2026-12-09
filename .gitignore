@@ -1,0 +1,26 @@
+# Secrets et états locaux : jamais versionnés
+.env
+*.env
+!*.env.example
+!.env.example
+acme.json
+*.htpasswd
+**/runner/config.toml
+rclone.conf
+restic-password
+*.pem
+*.key
+
+# Données des piles
+stacks/*/data/
+stacks/*/config/
+stacks/*/logs/
+stacks/*/html/
+stacks/*/*-data/
+
+# Divers
+__pycache__/
+*.pyc
+.venv/
+*.log
+*.bak*

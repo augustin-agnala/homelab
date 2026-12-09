@@ -1,0 +1,28 @@
+# Exemple de configuration du runner (le vrai config.toml contient les jetons : jamais versionné).
+# Deux runners de confiance différente sur le même hôte :
+#  - "jobs-sans-docker" : jobs par défaut (lint, tests), aucun accès au démon Docker ;
+#  - "jobs-docker"      : tag "docker", réservé aux références protégées (build, déploiement).
+concurrent = 2          # 4 au départ ; ramené à 2 après le gel du 23/10/2026 (SSD saturé par la CI)
+check_interval = 3
+
+[[runners]]
+  name = "jobs-sans-docker"
+  url = "https://gitlab.example.com"
+  token = "<a-remplir>"
+  executor = "docker"
+  [runners.docker]
+    image = "alpine:3.22"
+    privileged = false
+    volumes = ["/cache"]
+    pull_policy = ["always", "if-not-present"]
+
+[[runners]]
+  name = "jobs-docker"
+  url = "https://gitlab.example.com"
+  token = "<a-remplir>"
+  executor = "docker"
+  [runners.docker]
+    image = "docker:27-cli"
+    privileged = false
+    volumes = ["/var/run/docker.sock:/var/run/docker.sock", "/cache"]
+    pull_policy = ["always", "if-not-present"]

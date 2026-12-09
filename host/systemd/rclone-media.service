@@ -1,0 +1,30 @@
+# Montage FUSE d'un stockage cloud (remote rclone "media:") pour la bibliothèque Jellyfin.
+[Unit]
+Description=rclone : montage du stockage cloud des médias
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=ops
+Group=ops
+# rclone refuse de monter sur un dossier non vide : on vérifie avant plutôt que d'échouer en boucle.
+ExecStartPre=/bin/sh -c 'mountpoint -q /mnt/cloud || [ -z "$(ls -A /mnt/cloud 2>/dev/null)" ]'
+ExecStart=/usr/local/bin/rclone mount media: /mnt/cloud \
+  --config /home/ops/.config/rclone/rclone.conf \
+  --allow-other --uid 1000 --gid 1000 --default-permissions \
+  --vfs-cache-mode full \
+  --vfs-cache-max-size 30G \
+  --vfs-cache-min-free-space 20G \
+  --vfs-cache-max-age 24h \
+  --vfs-read-chunk-size 32M \
+  --vfs-read-chunk-size-limit 512M \
+  --buffer-size 256M \
+  --dir-cache-time 1000h \
+  --poll-interval 15s
+ExecStop=/bin/fusermount -uz /mnt/cloud
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

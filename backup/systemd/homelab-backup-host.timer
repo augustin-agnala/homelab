@@ -1,0 +1,10 @@
+[Unit]
+Description=Planification de la sauvegarde de l'hôte
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,28 @@
+# Middlewares communs, appliqués à tous les routeurs HTTPS (voir traefik.yml) ou à la demande.
+http:
+  middlewares:
+    global-compress:
+      compress: {}
+
+    security-headers:
+      headers:
+        browserXssFilter: true
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: strict-origin-when-cross-origin
+        forceSTSHeader: true
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        stsPreload: true
+
+    # Authentification basique devant les consoles d'administration (Netdata, Portainer, tableau Traefik).
+    # Le fichier est généré sur le serveur par : htpasswd -nB admin > dynamic/users.htpasswd
+    homelab-auth:
+      basicAuth:
+        usersFile: /etc/traefik/dynamic/users.htpasswd
+
+    # Limite de débit pour les applications exposées aux robots (pas devant une SPA qui charge beaucoup de fichiers).
+    rate-limit:
+      rateLimit:
+        average: 50
+        burst: 100

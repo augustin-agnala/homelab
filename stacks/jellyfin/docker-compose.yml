@@ -1,0 +1,42 @@
+# Jellyfin : streaming multimédia avec transcodage matériel (iGPU AMD, VAAPI).
+# Bibliothèque en lecture seule : un disque local et un stockage cloud monté par rclone.
+name: jellyfin
+
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:${JELLYFIN_VERSION:-12}
+    container_name: jellyfin
+    # Démarré par une unité systemd qui attend le montage rclone (host/systemd/) :
+    # si le montage est absent, Docker créerait des dossiers vides à sa place.
+    restart: "no"
+    init: true
+    group_add:
+      - "${RENDER_GID:-990}"   # groupe render de l'hôte (accès à /dev/dri)
+      - "${VIDEO_GID:-44}"
+    devices:
+      - /dev/dri:/dev/dri
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      JELLYFIN_PublishedServerUrl: https://media.${DOMAIN}
+    volumes:
+      - ${JELLYFIN_CONFIG:-/opt/jellyfin/config}:/config
+      - ${JELLYFIN_CACHE:-/opt/jellyfin/cache}:/cache
+      - ${MEDIA_LOCAL:-/mnt/disk1/media}:/media-local:ro
+      - ${MEDIA_CLOUD:-/mnt/cloud/media}:/media-cloud:ro
+    deploy:
+      resources:
+        limits: { cpus: "6.0", memory: 8G }
+        reservations: { memory: 2G }
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }
+    networks: [proxy]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.jellyfin.rule=Host(`media.${DOMAIN}`)"
+      - "traefik.http.routers.jellyfin.entrypoints=websecure"
+      - "traefik.http.services.jellyfin.loadbalancer.server.port=8096"
+
+networks:
+  proxy:
+    external: true

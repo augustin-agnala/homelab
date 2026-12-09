@@ -1,0 +1,50 @@
+# Traefik : seul point d'entrée HTTP(S) du serveur.
+# - ports 80/443 publiés ici et nulle part ailleurs ;
+# - certificats Let's Encrypt (challenge HTTP), renouvelés automatiquement ;
+# - routes déclarées par labels Docker (exposedByDefault=false) ou par fichiers (services hors Docker).
+name: traefik
+
+services:
+  traefik:
+    image: traefik:v3.4
+    container_name: traefik
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./dynamic:/etc/traefik/dynamic:ro
+      - ./acme.json:/acme.json          # chmod 600, jamais versionné
+      - ./logs:/logs                    # lu par fail2ban et CrowdSec sur l'hôte
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      proxy:
+        # Adresse fixe, hors de la plage distribuée automatiquement (ip_range) :
+        # aucun autre conteneur ne peut la prendre au démarrage (voir docs/incidents.md).
+        ipv4_address: ${TRAEFIK_IP:-10.200.0.2}
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.dashboard.rule=Host(`traefik.${DOMAIN}`)"
+      - "traefik.http.routers.dashboard.entrypoints=websecure"
+      - "traefik.http.routers.dashboard.service=api@internal"
+      - "traefik.http.routers.dashboard.middlewares=homelab-auth@file"
+
+networks:
+  # Réseau frontal partagé : Traefik et les services exposés, rien d'autre.
+  # Plage fixée à la main : les pools automatiques de Docker s'épuisent vite sur un hôte chargé.
+  proxy:
+    name: proxy
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.200.0.0/24
+          ip_range: 10.200.0.128/25
+          gateway: 10.200.0.1

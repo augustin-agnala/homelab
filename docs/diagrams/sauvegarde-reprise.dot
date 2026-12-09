@@ -1,0 +1,42 @@
+digraph sauvegarde {
+  graph [rankdir=TB, bgcolor="white", fontname="Inter", fontsize=13, nodesep=0.3, ranksep=0.55,
+         splines=spline, compound=true, pad=0.3,
+         label="Sauvegarde et reprise : restic chiffré vers le cloud,\ntest hebdomadaire, reprise idempotente",
+         labelloc=t, fontcolor="#334155"];
+  node  [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#334155",
+         fillcolor="#F1F5F9", penwidth=1.1, margin="0.14,0.07", width=1.9];
+  edge  [color="#475569", penwidth=1.2, arrowsize=0.7, fontname="Inter", fontsize=10, fontcolor="#475569"];
+
+  subgraph cluster_src {
+    label="Sources sur l'hôte"; labelloc=t; color="#94A3B8"; style="rounded"; fontsize=11;
+    gl    [label="GitLab\n(gitlab-backup + secrets)", fillcolor="#FEF3C7"];
+    dbs   [label="Bases (label\nhomelab.backup.engine)", fillcolor="#FEF3C7"];
+    conf  [label="Piles Compose, /etc,\nconfigs, secrets", fillcolor="#FEF3C7"];
+    virt  [label="Exports LXD,\nXML libvirt, manifestes", fillcolor="#FEF3C7"];
+  }
+
+  subgraph jobs {
+    bgl   [label="backup-gitlab.sh\ntimer 02:30", fillcolor="#DCFCE7"];
+    bhost [label="backup-host.sh\ntimer 03:30", fillcolor="#DCFCE7"];
+    rtest [label="restore-test.sh\ntimer dimanche 05:00", fillcolor="#DCFCE7"];
+    { rank=same; bgl; bhost; rtest; }
+  }
+
+  repo  [label="Dépôts restic\n(chiffrés, dédupliqués)\nstockage cloud via rclone\nrétention 7 jours", fillcolor="#E0F2FE", width=2.4];
+  prom  [label="Prometheus\nalerte si > 26 h\nsans réussite", fillcolor="#DCFCE7"];
+  { rank=same; repo; prom; }
+  repo -> prom [style=invis];
+  bgl -> bhost -> rtest [style=invis];
+  dr    [label="disaster-recovery.sh\nrepair | restore", fillcolor="#DCFCE7"];
+  newh  [label="Hôte réparé\nou réinstallé", fillcolor="#F1F5F9"];
+
+  dbs -> bhost;
+  conf -> bhost; virt -> bhost;
+  gl -> bgl;
+  bgl -> repo; bhost -> repo;
+  rtest -> repo [label=" check 5 % +\n restauration d'essai"];
+  bhost -> prom [style=dashed, label=" métrique"];
+  rtest -> prom [style=dashed];
+  repo -> dr [label=" restic restore"];
+  dr -> newh [label=" compose up,\ndumps, LXD, libvirt"];
+}

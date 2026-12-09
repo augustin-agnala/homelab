@@ -1,0 +1,76 @@
+# Nextcloud + MariaDB. La base n'est joignable que sur un réseau interne (pas de route vers Internet,
+# pas de présence sur le réseau frontal). Seul le conteneur web rejoint le réseau proxy.
+name: nextcloud
+
+services:
+  db:
+    image: mariadb:10.11
+    container_name: nextcloud-db
+    restart: unless-stopped
+    command: --transaction-isolation=READ-COMMITTED --binlog-format=ROW
+    environment:
+      MARIADB_DATABASE: nextcloud
+      MARIADB_USER: nextcloud
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+    networks: [internal]
+    labels:
+      # Repère lu par backup/backup-host.sh pour choisir la commande de dump.
+      homelab.backup.engine: mariadb
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  app:
+    # Version majeure épinglée : en octobre 2026, une faille PHP exploitée a imposé une mise à jour
+    # immédiate ; « latest » aurait aussi fait sauter une version majeure de Nextcloud au passage.
+    image: nextcloud:${NEXTCLOUD_VERSION:-33-apache}
+    container_name: nextcloud
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: db
+      MYSQL_DATABASE: nextcloud
+      MYSQL_USER: nextcloud
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      NEXTCLOUD_TRUSTED_DOMAINS: cloud.${DOMAIN}
+      TRUSTED_PROXIES: ${TRAEFIK_IP:-10.200.0.2}
+      OVERWRITEHOST: cloud.${DOMAIN}
+      OVERWRITEPROTOCOL: https
+      OVERWRITECLIURL: https://cloud.${DOMAIN}
+    volumes:
+      - ./html:/var/www/html
+    networks: [proxy, internal]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.nextcloud.rule=Host(`cloud.${DOMAIN}`)"
+      - "traefik.http.routers.nextcloud.entrypoints=websecure"
+      - "traefik.http.routers.nextcloud.middlewares=nextcloud-dav"
+      - "traefik.http.middlewares.nextcloud-dav.redirectregex.regex=https://(.*)/.well-known/(card|cal)dav"
+      - "traefik.http.middlewares.nextcloud-dav.redirectregex.replacement=https://$${1}/remote.php/dav/"
+      - "traefik.http.services.nextcloud.loadbalancer.server.port=80"
+
+volumes:
+  db_data:
+
+networks:
+  proxy:
+    external: true
+  internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.210.11.0/28

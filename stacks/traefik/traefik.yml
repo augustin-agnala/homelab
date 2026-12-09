@@ -1,0 +1,53 @@
+# Configuration statique de Traefik v3.
+api:
+  dashboard: true
+
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+  websecure:
+    address: ":443"
+    http:
+      tls:
+        certResolver: letsencrypt
+      middlewares:
+        - global-compress@file
+        - security-headers@file
+
+providers:
+  docker:
+    endpoint: "unix:///var/run/docker.sock"
+    exposedByDefault: false
+    network: proxy
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      # Adresse de contact Let's Encrypt : à remplacer (l'e-mail réel reste hors dépôt).
+      email: admin@example.com
+      storage: /acme.json
+      httpChallenge:
+        entryPoint: web
+
+accessLog:
+  filePath: /logs/access.log
+  format: json
+  bufferingSize: 100
+  filters:
+    statusCodes:
+      - "200-299"
+      - "400-599"
+
+log:
+  level: INFO
+  filePath: /logs/traefik.log
+  format: json

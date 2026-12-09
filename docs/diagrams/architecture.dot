@@ -1,0 +1,67 @@
+digraph architecture {
+  graph [rankdir=TB, bgcolor="white", fontname="Inter", fontsize=13, nodesep=0.35, ranksep=0.55,
+         splines=spline, compound=true, pad=0.3,
+         label="Architecture du homelab : un seul point d'entrée, des services groupés par domaine",
+         labelloc=t, fontcolor="#334155"];
+  node  [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#334155",
+         fillcolor="#F1F5F9", penwidth=1.1, margin="0.16,0.07", width=1.9];
+  edge  [color="#475569", penwidth=1.2, arrowsize=0.7, fontname="Inter", fontsize=10, fontcolor="#475569"];
+
+  users [label="Utilisateurs\n(navigateur, Git)"];
+  dns   [label="DNS OVH\n*.example.com", fillcolor="#E0F2FE"];
+  le    [label="Let's Encrypt\n(ACME HTTP-01)", fillcolor="#E0F2FE"];
+  box   [label="Box FAI\nNAT 80 et 443", fillcolor="#E0F2FE"];
+
+  subgraph cluster_host {
+    label="Mini PC : Ubuntu Server, Docker Compose"; labelloc=b; fontname="Inter"; fontsize=12;
+    color="#94A3B8"; penwidth=1; style="rounded"; fontcolor="#334155"; margin=16;
+
+    traefik [label="Traefik v3\nTLS, en-têtes, auth, routage par Host()", fillcolor="#E0F2FE", width=3.6];
+
+    subgraph cluster_dev {
+      label="Développement et CI"; color="#94A3B8"; style="rounded,dashed"; fontsize=11; labelloc=t;
+      gitlab [label="GitLab CE", fillcolor="#DCFCE7"];
+      runner [label="Runners GitLab\n(executor Docker)", fillcolor="#DCFCE7"];
+    }
+    subgraph cluster_apps {
+      label="Applications"; color="#94A3B8"; style="rounded,dashed"; fontsize=11; labelloc=t;
+      saas [label="Appli SaaS\n(dev, staging, prod)", fillcolor="#DCFCE7"];
+      llm  [label="Passerelle LLM", fillcolor="#DCFCE7"];
+      n8n  [label="n8n", fillcolor="#DCFCE7"];
+    }
+    subgraph cluster_data {
+      label="Services personnels"; color="#94A3B8"; style="rounded,dashed"; fontsize=11; labelloc=t;
+      nextcloud [label="Nextcloud", fillcolor="#DCFCE7"];
+      vault     [label="Vaultwarden", fillcolor="#DCFCE7"];
+      jellyfin  [label="Jellyfin (VAAPI)", fillcolor="#DCFCE7"];
+    }
+    subgraph cluster_ops {
+      label="Supervision"; color="#94A3B8"; style="rounded,dashed"; fontsize=11; labelloc=t;
+      grafana [label="Prometheus, Grafana,\nAlertmanager", fillcolor="#DCFCE7"];
+      netdata [label="Netdata, Portainer", fillcolor="#DCFCE7"];
+    }
+    backup [label="Sauvegardes restic\n(timers systemd)", fillcolor="#FEF3C7"];
+  }
+
+  media [label="Stockage cloud\nmédias (rclone)", fillcolor="#FEF3C7"];
+  cloud [label="Stockage cloud\ndépôts restic chiffrés", fillcolor="#FEF3C7"];
+
+  users -> dns [style=dashed, label=" résolution"];
+  users -> box [label=" HTTPS"];
+  box -> traefik;
+  le -> traefik [style=dashed, label=" certificats"];
+
+  traefik -> gitlab    [lhead=cluster_dev];
+  traefik -> saas      [lhead=cluster_apps];
+  traefik -> nextcloud [lhead=cluster_data];
+  traefik -> grafana   [lhead=cluster_ops];
+
+  gitlab -> runner [style=dashed, label=" jobs"];
+  saas -> llm -> n8n [style=invis];
+  nextcloud -> vault -> jellyfin [style=invis];
+  grafana -> netdata [style=invis];
+  runner -> backup [style=invis];
+
+  jellyfin -> media [dir=back, style=dashed, label=" lecture"];
+  backup -> cloud  [label=" chaque nuit"];
+}

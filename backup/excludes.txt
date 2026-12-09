@@ -1,0 +1,19 @@
+# Exclusions restic : ce qui se reconstruit, se retélécharge ou est déjà couvert par un dump.
+**/node_modules
+**/__pycache__
+**/.venv
+**/venv
+**/.cache
+*.log
+*.iso
+*.ova
+*.qcow2
+*.img
+# Données brutes des bases : on sauvegarde leurs dumps logiques (cohérents) à la place.
+**/postgres-data
+**/data/pg
+**/mysql
+# Médias et caches de Jellyfin.
+/opt/jellyfin/cache
+# Code de Nextcloud (réinstallé par l'image) ; les fichiers des utilisateurs sont sur un stockage externe.
+**/nextcloud/html

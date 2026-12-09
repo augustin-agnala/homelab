@@ -1,0 +1,18 @@
+# Services qui tournent sur l'hôte (hors réseau Docker) publiés via le provider fichier.
+# Netdata est en network_mode: host ; Traefik le joint par la passerelle du réseau proxy.
+http:
+  routers:
+    netdata:
+      rule: "Host(`netdata.example.com`)"
+      entryPoints: [websecure]
+      service: netdata
+      middlewares: [homelab-auth]
+      tls:
+        certResolver: letsencrypt
+
+  services:
+    netdata:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://10.200.0.1:19999"

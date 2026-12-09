@@ -1,0 +1,15 @@
+# Passerelle LLM partagée par plusieurs projets du serveur.
+# Les modèles et les clés des fournisseurs s'ajoutent depuis l'interface d'administration :
+# ils sont stockés chiffrés en base (LITELLM_SALT_KEY), jamais dans ce fichier.
+model_list: []
+
+general_settings:
+  database_url: os.environ/DATABASE_URL
+  store_model_in_db: true
+  # On garde le suivi des dépenses, pas le contenu des requêtes (données personnelles possibles).
+  disable_spend_logs: false
+
+litellm_settings:
+  telemetry: false
+  turn_off_message_logging: true
+  drop_params: true

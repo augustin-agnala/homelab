@@ -1,0 +1,124 @@
+# Supervision : métriques (Prometheus), alertes (Alertmanager), tableaux (Grafana),
+# hôte (node-exporter), conteneurs (cAdvisor), sondes HTTP et certificats (blackbox).
+# Seul Grafana est publié par Traefik ; le reste ne vit que sur le réseau interne « obs ».
+name: observability
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.13.4
+    container_name: obs-prometheus
+    user: "65534"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=8GB
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+    mem_limit: 768m
+    networks: [obs]
+
+  alertmanager:
+    <<: *hardening
+    image: prom/alertmanager:v0.34.1
+    container_name: obs-alertmanager
+    user: "65534"
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager:/alertmanager
+    mem_limit: 96m
+    networks: [obs]
+
+  grafana:
+    <<: *hardening
+    image: grafana/grafana:13.2.3
+    container_name: obs-grafana
+    environment:
+      GF_SERVER_ROOT_URL: https://grafana.${DOMAIN}
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - grafana:/var/lib/grafana
+    mem_limit: 256m
+    networks: [obs, proxy]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.grafana.rule=Host(`grafana.${DOMAIN}`)"
+      - "traefik.http.routers.grafana.entrypoints=websecure"
+      - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+
+  node-exporter:
+    <<: *hardening
+    image: prom/node-exporter:v1.12.1
+    container_name: obs-node-exporter
+    command:
+      - --path.rootfs=/host
+      # Fichiers .prom déposés par les scripts de sauvegarde (fraîcheur des sauvegardes).
+      - --collector.textfile.directory=/textfile
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+|var/snap/.+)($|/)
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+      - ${TEXTFILE_DIR:-/var/lib/node-exporter/textfile}:/textfile:ro
+    mem_limit: 96m
+    networks: [obs]
+
+  cadvisor:
+    <<: *hardening
+    image: ghcr.io/google/cadvisor:v0.57.0
+    container_name: obs-cadvisor
+    # Mesures disque par conteneur coupées : cAdvisor parcourt chaque système de fichiers
+    # (plusieurs minutes par passage sur ~70 conteneurs) et saturait le SSD.
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
+      - --disable_metrics=disk,diskIO,advtcp,cpu_topology,cpuset,hugetlb,memory_numa,percpu,process,referenced_memory,resctrl,sched,tcp,udp
+    privileged: true
+    devices: [/dev/kmsg]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    mem_limit: 256m
+    networks: [obs]
+
+  blackbox:
+    <<: *hardening
+    image: prom/blackbox-exporter:v0.29.0
+    container_name: obs-blackbox
+    command: [--config.file=/etc/blackbox/blackbox.yml]
+    volumes:
+      - ./blackbox:/etc/blackbox:ro
+    mem_limit: 64m
+    networks: [obs]
+
+volumes:
+  prometheus:
+  alertmanager:
+  grafana:
+
+networks:
+  proxy:
+    external: true
+  obs:
+    ipam:
+      config:
+        - subnet: 10.210.20.0/27

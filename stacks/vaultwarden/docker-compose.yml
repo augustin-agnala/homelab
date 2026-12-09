@@ -1,0 +1,34 @@
+# Vaultwarden : gestionnaire de mots de passe compatible Bitwarden.
+# Inscriptions fermées, page d'administration protégée par un jeton haché (argon2).
+name: vaultwarden
+
+services:
+  vaultwarden:
+    image: vaultwarden/server:${VAULTWARDEN_VERSION:-1.36.0}
+    container_name: vaultwarden
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    environment:
+      DOMAIN: https://vault.${DOMAIN}
+      SIGNUPS_ALLOWED: "false"
+      INVITATIONS_ALLOWED: "false"
+      SHOW_PASSWORD_HINT: "false"
+      # Jeton de la page /admin, au format argon2 (vaultwarden hash) : jamais en clair.
+      ADMIN_TOKEN: ${ADMIN_TOKEN_HASH}
+      LOG_LEVEL: warn
+    volumes:
+      - ./data:/data                 # base SQLite + pièces jointes : sauvegardée chaque nuit
+    networks: [proxy]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.vault.rule=Host(`vault.${DOMAIN}`)"
+      - "traefik.http.routers.vault.entrypoints=websecure"
+      - "traefik.http.routers.vault.middlewares=rate-limit@file"
+      - "traefik.http.services.vault.loadbalancer.server.port=80"
+
+networks:
+  proxy:
+    external: true

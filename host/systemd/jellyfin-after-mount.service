@@ -1,0 +1,17 @@
+# Démarre le conteneur Jellyfin seulement quand le montage cloud est prêt, et l'arrête avec lui.
+[Unit]
+Description=Jellyfin : démarrage après le montage cloud
+Requires=docker.service rclone-media.service
+After=docker.service rclone-media.service
+BindsTo=rclone-media.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/sh -c 'for i in $(seq 60); do mountpoint -q /mnt/cloud && exit 0; sleep 2; done; exit 1'
+ExecStart=/usr/bin/docker start jellyfin
+ExecStop=/usr/bin/docker stop jellyfin
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target rclone-media.service

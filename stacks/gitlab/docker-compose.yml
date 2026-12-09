@@ -1,0 +1,82 @@
+# GitLab CE auto-hébergé + runner Docker.
+# Configuration allégée pour un mini PC : monitoring intégré, registry, Mattermost et KAS coupés,
+# Puma à 2 workers. TLS terminé par Traefik, nginx interne en HTTP.
+name: gitlab
+
+services:
+  gitlab:
+    image: gitlab/gitlab-ce:${GITLAB_VERSION:-19.3.1-ce.0}
+    container_name: gitlab
+    restart: unless-stopped
+    hostname: gitlab.${DOMAIN}
+    shm_size: "256m"
+    # Journal Docker plafonné : sans plafond, il a atteint 65-70 Go (docs/incidents.md).
+    logging:
+      driver: json-file
+      options: { max-size: "100m", max-file: "3" }
+    env_file: .env
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'https://gitlab.${DOMAIN}'
+        nginx['listen_port'] = 80
+        nginx['listen_https'] = false
+        nginx['proxy_set_headers'] = { 'X-Forwarded-Proto' => 'https', 'X-Forwarded-Ssl' => 'on' }
+        letsencrypt['enable'] = false
+        gitlab_rails['gitlab_shell_ssh_port'] = ${GITLAB_SSH_PORT:-2223}
+        gitlab_rails['initial_root_password'] = ENV['GITLAB_ROOT_PASSWORD']
+        gitlab_rails['gitlab_signup_enabled'] = false
+        gitlab_rails['backup_keep_time'] = 86400
+        puma['worker_processes'] = 2
+        sidekiq['max_concurrency'] = 8
+        prometheus_monitoring['enable'] = false
+        alertmanager['enable'] = false
+        node_exporter['enable'] = false
+        redis_exporter['enable'] = false
+        postgres_exporter['enable'] = false
+        gitlab_exporter['enable'] = false
+        registry['enable'] = false
+        mattermost['enable'] = false
+        gitlab_kas['enable'] = false
+    ports:
+      # SSH Git sur un port dédié (22 reste au sshd de l'hôte).
+      - "${GITLAB_SSH_PORT:-2223}:22"
+    volumes:
+      - ./config:/etc/gitlab          # gitlab.rb + gitlab-secrets.json : sauvegardés à part
+      - ./logs:/var/log/gitlab
+      - ./data:/var/opt/gitlab
+    mem_limit: 6g
+    networks: [proxy]
+    healthcheck:
+      test: ["CMD", "/opt/gitlab/bin/gitlab-healthcheck", "--fail", "--max-time", "10"]
+      interval: 60s
+      timeout: 30s
+      retries: 5
+      start_period: 300s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.gitlab.rule=Host(`gitlab.${DOMAIN}`)"
+      - "traefik.http.routers.gitlab.entrypoints=websecure"
+      - "traefik.http.services.gitlab.loadbalancer.server.port=80"
+
+  runner:
+    image: gitlab/gitlab-runner:${RUNNER_VERSION:-v19.3.1}
+    container_name: gitlab-runner
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }
+    depends_on: [gitlab]
+    volumes:
+      - ./runner:/etc/gitlab-runner
+      # Le runner crée les conteneurs des jobs : socket nécessaire (accès équivalent root,
+      # d'où les runners séparés par niveau de confiance, voir runner/config.toml.example).
+      - /var/run/docker.sock:/var/run/docker.sock
+    # Volontairement HORS du réseau proxy : sur ce réseau, le nom public de GitLab se résolvait
+    # vers l'adresse interne du conteneur sur le port 443, qui n'écoute pas. Le runner passe par
+    # le DNS public et Traefik, comme un client externe.
+    networks: [default]
+
+networks:
+  proxy:
+    external: true

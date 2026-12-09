@@ -1,0 +1,38 @@
+# Netdata : métriques temps réel de l'hôte et des conteneurs (résolution 1 s).
+# En réseau hôte pour voir les vraies interfaces ; publié par Traefik via le provider fichier
+# (stacks/traefik/dynamic/host-services.yml), derrière authentification.
+# Le port 19999 ne doit pas être ouvert vers l'extérieur (pare-feu de l'hôte / box).
+name: netdata
+
+services:
+  netdata:
+    image: netdata/netdata:${NETDATA_VERSION:-stable}
+    container_name: netdata
+    hostname: node-01
+    restart: unless-stopped
+    pid: host
+    network_mode: host
+    cap_add: [SYS_PTRACE, SYS_ADMIN]
+    security_opt: [apparmor:unconfined]
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - netdataconfig:/etc/netdata
+      - netdatalib:/var/lib/netdata
+      - netdatacache:/var/cache/netdata
+      - /etc/passwd:/host/etc/passwd:ro
+      - /etc/group:/host/etc/group:ro
+      - /etc/localtime:/etc/localtime:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - /var/log:/host/var/log:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  netdataconfig:
+  netdatalib:
+  netdatacache:

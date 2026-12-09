@@ -1,0 +1,49 @@
+digraph ci {
+  graph [rankdir=TB, bgcolor="white", fontname="Inter", fontsize=13, nodesep=0.3, ranksep=0.5,
+         splines=spline, compound=true, pad=0.3,
+         label="Chaîne CI/CD GitLab d'une application déployée sur le serveur", labelloc=t, fontcolor="#334155"];
+  node  [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#334155",
+         fillcolor="#DCFCE7", penwidth=1.1, margin="0.12,0.06"];
+  edge  [color="#475569", penwidth=1.2, arrowsize=0.7, fontname="Inter", fontsize=10, fontcolor="#475569"];
+
+  push [label="git push\n(branche ou tag)", fillcolor="#F1F5F9"];
+
+  subgraph cluster_lint {
+    label="lint"; color="#94A3B8"; style="rounded,dashed"; fontsize=11; labeljust=l;
+    l1 [label="lint, types"]; l2 [label="gitleaks\n(secrets)"]; l3 [label="npm audit"];
+    { rank=same; l1; l2; l3; }
+  }
+  subgraph cluster_test {
+    label="test"; color="#94A3B8"; style="rounded,dashed"; fontsize=11; labeljust=l;
+    t1 [label="unitaires"]; t2 [label="intégration\n(Postgres jetable)"];
+    { rank=same; t1; t2; }
+  }
+  subgraph cluster_build {
+    label="build (runner « docker », références protégées)"; color="#94A3B8"; style="rounded,dashed"; fontsize=11; labeljust=l;
+    b1 [label="docker build\n(image locale)"]; b2 [label="Trivy\nHIGH/CRITICAL"];
+    { rank=same; b1; b2; }
+  }
+  subgraph cluster_deploy {
+    label="deploy"; color="#94A3B8"; style="rounded,dashed"; fontsize=11; labeljust=l;
+    d1 [label="sauvegarde\nde la base", fillcolor="#FEF3C7"]; d2 [label="migrations"]; d3 [label="roulement\n2 réplicas\nretour auto"];
+    { rank=same; d1; d2; d3; }
+  }
+  subgraph cluster_env {
+    label="environnements"; color="#94A3B8"; style="rounded,dashed"; fontsize=11; labeljust=l;
+    e1 [label="dev\n(branche dev)", fillcolor="#E0F2FE"];
+    e2 [label="prod\n(tag vX.Y.Z, manuel)", fillcolor="#E0F2FE"];
+    { rank=same; e1; e2; }
+  }
+  v1 [label="verify\nsanté, sondes"];
+
+  push -> l2 [lhead=cluster_lint];
+  t1 -> t2 [style=invis];
+  b1 -> b2;
+  d1 -> d2 -> d3;
+  l2 -> t1 [ltail=cluster_lint, lhead=cluster_test];
+  t1 -> b1 [ltail=cluster_test, lhead=cluster_build];
+  b2 -> d1 [ltail=cluster_build, lhead=cluster_deploy];
+  d2 -> e1 [ltail=cluster_deploy, lhead=cluster_env];
+  e1 -> v1 [ltail=cluster_env];
+  l1 -> l2 -> l3 [style=invis];
+}
